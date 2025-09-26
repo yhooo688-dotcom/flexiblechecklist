@@ -1,0 +1,954 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-time Checklist Widget</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 8px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f8fafc;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+        
+        .widget {
+            max-width: 100%;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+            color: white;
+            padding: 12px 16px;
+            font-weight: 600;
+            font-size: 14px;
+            text-align: center;
+            position: relative;
+        }
+        
+        .sync-indicator {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            animation: pulse 2s infinite;
+        }
+        
+        .sync-indicator.syncing {
+            background: #f59e0b;
+            animation: spin 1s linear infinite;
+        }
+        
+        .sync-indicator.error {
+            background: #ef4444;
+            animation: none;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        .mode-switch {
+            background: rgba(255,255,255,0.1);
+            padding: 8px 12px;
+            text-align: center;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            font-size: 11px;
+        }
+        
+        .mode-btn {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: none;
+            padding: 4px 10px;
+            margin: 0 4px;
+            border-radius: 3px;
+            font-size: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .mode-btn.active {
+            background: rgba(255,255,255,0.4);
+            font-weight: 600;
+        }
+        
+        .mode-btn:hover {
+            background: rgba(255,255,255,0.3);
+        }
+        
+        /* Admin Mode */
+        .admin-section {
+            padding: 16px;
+            background: #f9fafb;
+            border-bottom: 1px solid #e5e7eb;
+            display: none;
+        }
+        
+        .admin-section.active {
+            display: block;
+        }
+        
+        .setup-steps {
+            background: #fef3c7;
+            border: 1px solid #f59e0b;
+            border-radius: 6px;
+            padding: 12px;
+            margin: 12px 0;
+            font-size: 11px;
+        }
+        
+        .setup-steps h4 {
+            margin: 0 0 8px 0;
+            color: #92400e;
+        }
+        
+        .setup-steps ol {
+            margin: 8px 0;
+            padding-left: 20px;
+        }
+        
+        .setup-steps code {
+            background: #fed7aa;
+            padding: 2px 4px;
+            border-radius: 2px;
+            font-size: 10px;
+        }
+        
+        .form-group {
+            margin: 12px 0;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 4px;
+            font-weight: 600;
+            color: #374151;
+            font-size: 11px;
+        }
+        
+        input[type="text"], input[type="password"], textarea {
+            width: 100%;
+            padding: 8px;
+            border: 2px solid #e5e7eb;
+            border-radius: 4px;
+            font-size: 11px;
+            font-family: inherit;
+        }
+        
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: #8b5cf6;
+        }
+        
+        textarea {
+            height: 150px;
+            resize: vertical;
+        }
+        
+        .btn {
+            padding: 6px 12px;
+            border-radius: 4px;
+            border: none;
+            font-size: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            margin: 3px;
+            transition: all 0.2s;
+        }
+        
+        .btn-primary { background: #8b5cf6; color: white; }
+        .btn-success { background: #10b981; color: white; }
+        .btn-warning { background: #f59e0b; color: white; }
+        .btn-info { background: #06b6d4; color: white; }
+        .btn-secondary { background: #6b7280; color: white; }
+        
+        .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+        
+        .status {
+            padding: 8px;
+            border-radius: 4px;
+            margin: 8px 0;
+            font-size: 11px;
+            font-weight: 500;
+        }
+        
+        .status.success { background: #d1fae5; color: #065f46; border: 1px solid #10b981; }
+        .status.error { background: #fee2e2; color: #991b1b; border: 1px solid #ef4444; }
+        .status.info { background: #dbeafe; color: #1e40af; border: 1px solid #3b82f6; }
+        
+        /* Public Mode */
+        .public-section {
+            display: block;
+        }
+        
+        .public-section.hidden {
+            display: none;
+        }
+        
+        .controls {
+            padding: 12px 16px;
+            background: #f9fafb;
+            border-bottom: 1px solid #e5e7eb;
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        
+        .progress {
+            padding: 10px 16px;
+            background: #f0f9ff;
+            border-bottom: 1px solid #e0f2fe;
+            font-size: 10px;
+        }
+        
+        .progress-bar {
+            background: #e5e7eb;
+            border-radius: 8px;
+            height: 6px;
+            margin: 6px 0;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            background: linear-gradient(90deg, #8b5cf6, #7c3aed);
+            height: 100%;
+            transition: width 0.3s ease;
+        }
+        
+        .checklist {
+            padding: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .topic {
+            margin-bottom: 12px;
+        }
+        
+        .topic-header {
+            background: #ede9fe;
+            color: #6b46c1;
+            padding: 6px 10px;
+            font-weight: 600;
+            font-size: 11px;
+            border-radius: 4px;
+            cursor: pointer;
+            border-left: 3px solid #8b5cf6;
+            margin-bottom: 6px;
+        }
+        
+        .topic-header:hover {
+            background: #ddd6fe;
+        }
+        
+        .item {
+            display: grid;
+            grid-template-columns: 2fr auto auto auto auto 1.5fr;
+            gap: 4px;
+            align-items: center;
+            padding: 4px 8px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 10px;
+        }
+        
+        .item:hover {
+            background: #f8fafc;
+        }
+        
+        .item-name {
+            font-weight: 500;
+            color: #374151;
+        }
+        
+        .item input[type="date"] {
+            width: 75px;
+            padding: 1px 3px;
+            border: 1px solid #d1d5db;
+            border-radius: 2px;
+            font-size: 9px;
+        }
+        
+        .item input[type="checkbox"] {
+            width: 12px;
+            height: 12px;
+            cursor: pointer;
+        }
+        
+        .item input[type="text"] {
+            width: 100%;
+            padding: 1px 3px;
+            border: 1px solid #d1d5db;
+            border-radius: 2px;
+            font-size: 9px;
+        }
+        
+        .item input:focus {
+            outline: none;
+            border-color: #8b5cf6;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 30px 10px;
+            color: #6b7280;
+            font-size: 11px;
+        }
+        
+        .last-updated {
+            font-size: 10px;
+            color: #6b7280;
+            text-align: center;
+            padding: 8px;
+            border-top: 1px solid #f1f5f9;
+        }
+        
+        @media (max-width: 500px) {
+            .item {
+                grid-template-columns: 1fr;
+                gap: 3px;
+            }
+            
+            .item input[type="date"],
+            .item input[type="text"] {
+                width: 100%;
+            }
+        }
+        
+        @media print {
+            .mode-switch, .admin-section, .controls { display: none !important; }
+            .sync-indicator { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="widget">
+        <!-- Header with Sync Indicator -->
+        <div class="header">
+            🚀 <span id="widget-title">Real-time Checklist Widget</span>
+            <div class="sync-indicator" id="sync-indicator" title="Sync Status"></div>
+        </div>
+        
+        <!-- Mode Switch -->
+        <div class="mode-switch">
+            <button class="mode-btn active" onclick="switchMode('public')" id="public-btn">👁️ View Mode</button>
+            <button class="mode-btn" onclick="switchMode('admin')" id="admin-btn">⚙️ Admin Mode</button>
+            <span style="margin-left: 10px; font-size: 10px;">Auto-sync every 10s</span>
+        </div>
+        
+        <!-- Admin Section -->
+        <div id="admin-section" class="admin-section">
+            <div id="admin-status"></div>
+            
+            <div class="setup-steps">
+                <h4>🔧 First Time Setup:</h4>
+                <ol>
+                    <li>Go to <code>github.com</code> → Settings → Developer settings → Personal access tokens</li>
+                    <li>Generate new token → Check <code>gist</code> permission</li>
+                    <li>Copy the token and paste below</li>
+                    <li>Enter your checklist data and click "Save to Cloud"</li>
+                </ol>
+                <strong>Note:</strong> Token is stored securely in your browser only.
+            </div>
+            
+            <div class="form-group">
+                <label for="github-token">🔑 GitHub Personal Access Token:</label>
+                <input type="password" id="github-token" placeholder="ghp_xxxxxxxxxxxx" 
+                       title="Required for saving data to GitHub Gist">
+            </div>
+            
+            <div class="form-group">
+                <label for="gist-id">🆔 Gist ID (leave empty for new gist):</label>
+                <input type="text" id="gist-id" placeholder="Will be generated automatically" 
+                       title="Leave empty to create new, or paste existing gist ID">
+            </div>
+            
+            <div class="form-group">
+                <label for="checklist-title">📋 Checklist Title:</label>
+                <input type="text" id="checklist-title" value="My Checklist" placeholder="Enter title">
+            </div>
+            
+            <div class="form-group">
+                <label for="checklist-data">📚 Checklist Content:</label>
+                <textarea id="checklist-data" placeholder="Enter your checklist content...
+
+Example:
+Chapter 1: Math
+- Addition
+- Subtraction
+
+Chapter 2: Science  
+- Plants
+- Animals"></textarea>
+            </div>
+            
+            <div style="text-align: center;">
+                <button class="btn btn-primary" onclick="saveToCloud()">☁️ Save to Cloud</button>
+                <button class="btn btn-success" onclick="loadSample()">📋 Load Sample</button>
+                <button class="btn btn-info" onclick="testConnection()">🔗 Test Connection</button>
+                <button class="btn btn-secondary" onclick="clearData()">🗑️ Clear</button>
+            </div>
+            
+            <div style="margin-top: 12px; padding: 8px; background: #f0fdf4; border-radius: 4px; font-size: 10px;">
+                <strong>💡 How it works:</strong> Your data is stored in a GitHub Gist. Anyone with the widget URL can view updates in real-time. Only you (with the token) can edit.
+            </div>
+        </div>
+        
+        <!-- Public Section -->
+        <div id="public-section" class="public-section">
+            <!-- Controls -->
+            <div class="controls">
+                <button class="btn btn-warning" onclick="calculateProgress()">📊 Progress</button>
+                <button class="btn btn-info" onclick="window.print()">🖨️ Print</button>
+                <button class="btn btn-success" onclick="exportData()">💾 Export</button>
+                <button class="btn btn-secondary" onclick="forceSync()">🔄 Sync Now</button>
+            </div>
+            
+            <!-- Progress -->
+            <div class="progress">
+                <div id="progress-text">Progress: 0% (0/0 completed)</div>
+                <div class="progress-bar">
+                    <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <!-- Checklist Content -->
+            <div class="checklist">
+                <div id="checklist-content" class="empty-state">
+                    <strong>🔧 Configure in Admin Mode</strong><br>
+                    Switch to Admin Mode above to set up your checklist data.
+                </div>
+            </div>
+            
+            <!-- Last Updated -->
+            <div class="last-updated">
+                <span id="last-updated">Last updated: Never</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentMode = 'public';
+        let currentData = [];
+        let syncInterval;
+        let lastSync = null;
+        
+        // Configuration
+        const SYNC_INTERVAL = 10000; // 10 seconds
+        const GITHUB_API = 'https://api.github.com/gists';
+        
+        // Initialize
+        loadConfig();
+        startAutoSync();
+        
+        function switchMode(mode) {
+            currentMode = mode;
+            
+            // Update button states
+            document.getElementById('public-btn').className = mode === 'public' ? 'mode-btn active' : 'mode-btn';
+            document.getElementById('admin-btn').className = mode === 'admin' ? 'mode-btn active' : 'mode-btn';
+            
+            // Show/hide sections
+            document.getElementById('admin-section').className = mode === 'admin' ? 'admin-section active' : 'admin-section';
+            document.getElementById('public-section').className = mode === 'public' ? 'public-section' : 'public-section hidden';
+            
+            if (mode === 'admin') {
+                loadConfigToForm();
+            }
+        }
+        
+        function loadConfig() {
+            try {
+                const saved = localStorage.getItem('checklist_widget_config');
+                if (saved) {
+                    const config = JSON.parse(saved);
+                    if (config.gistId) {
+                        loadFromGist(config.gistId);
+                    }
+                }
+            } catch (e) {
+                console.log('No saved config found');
+            }
+        }
+        
+        function saveConfig(token, gistId, title, data) {
+            const config = {
+                token: token,
+                gistId: gistId,
+                title: title,
+                data: data,
+                lastUpdated: new Date().toISOString()
+            };
+            localStorage.setItem('checklist_widget_config', JSON.stringify(config));
+        }
+        
+        function loadConfigToForm() {
+            try {
+                const saved = localStorage.getItem('checklist_widget_config');
+                if (saved) {
+                    const config = JSON.parse(saved);
+                    document.getElementById('github-token').value = config.token || '';
+                    document.getElementById('gist-id').value = config.gistId || '';
+                    document.getElementById('checklist-title').value = config.title || 'My Checklist';
+                    document.getElementById('checklist-data').value = config.data || '';
+                }
+            } catch (e) {
+                console.log('No config to load');
+            }
+        }
+        
+        function showAdminStatus(message, type = 'info') {
+            document.getElementById('admin-status').innerHTML = 
+                `<div class="status ${type}">${message}</div>`;
+        }
+        
+        function setSyncIndicator(status) {
+            const indicator = document.getElementById('sync-indicator');
+            indicator.className = `sync-indicator ${status}`;
+            
+            const titles = {
+                '': 'Synced',
+                'syncing': 'Syncing...',
+                'error': 'Sync Error'
+            };
+            indicator.title = titles[status] || 'Sync Status';
+        }
+        
+        async function saveToCloud() {
+            const token = document.getElementById('github-token').value.trim();
+            const gistId = document.getElementById('gist-id').value.trim();
+            const title = document.getElementById('checklist-title').value.trim();
+            const data = document.getElementById('checklist-data').value.trim();
+            
+            if (!token) {
+                showAdminStatus('❌ Please enter your GitHub token first!', 'error');
+                return;
+            }
+            
+            if (!title || !data) {
+                showAdminStatus('❌ Please enter both title and checklist data!', 'error');
+                return;
+            }
+            
+            setSyncIndicator('syncing');
+            showAdminStatus('☁️ Saving to cloud...', 'info');
+            
+            try {
+                const gistData = {
+                    description: `Checklist Widget Data: ${title}`,
+                    public: false,
+                    files: {
+                        'checklist-data.json': {
+                            content: JSON.stringify({
+                                title: title,
+                                data: data,
+                                lastUpdated: new Date().toISOString()
+                            }, null, 2)
+                        }
+                    }
+                };
+                
+                let response;
+                if (gistId) {
+                    // Update existing gist
+                    response = await fetch(`${GITHUB_API}/${gistId}`, {
+                        method: 'PATCH',
+                        headers: {
+                            'Authorization': `token ${token}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(gistData)
+                    });
+                } else {
+                    // Create new gist
+                    response = await fetch(GITHUB_API, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `token ${token}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(gistData)
+                    });
+                }
+                
+                if (response.ok) {
+                    const result = await response.json();
+                    const newGistId = result.id;
+                    
+                    // Update gist ID field if it was empty
+                    if (!gistId) {
+                        document.getElementById('gist-id').value = newGistId;
+                    }
+                    
+                    // Save config
+                    saveConfig(token, newGistId, title, data);
+                    
+                    // Update display
+                    generateChecklist(title, data);
+                    updateLastUpdated();
+                    setSyncIndicator('');
+                    
+                    showAdminStatus(`✅ Successfully saved to cloud! Gist ID: ${newGistId}`, 'success');
+                } else {
+                    throw new Error(`GitHub API error: ${response.status}`);
+                }
+            } catch (error) {
+                setSyncIndicator('error');
+                showAdminStatus(`❌ Error saving: ${error.message}`, 'error');
+            }
+        }
+        
+        async function loadFromGist(gistId) {
+            if (!gistId) return;
+            
+            setSyncIndicator('syncing');
+            
+            try {
+                const response = await fetch(`${GITHUB_API}/${gistId}`);
+                
+                if (response.ok) {
+                    const gist = await response.json();
+                    const file = gist.files['checklist-data.json'];
+                    
+                    if (file) {
+                        const content = JSON.parse(file.content);
+                        generateChecklist(content.title, content.data);
+                        lastSync = new Date(content.lastUpdated);
+                        updateLastUpdated();
+                        setSyncIndicator('');
+                    }
+                } else {
+                    throw new Error(`Failed to load gist: ${response.status}`);
+                }
+            } catch (error) {
+                setSyncIndicator('error');
+                console.log('Sync error:', error.message);
+            }
+        }
+        
+        function startAutoSync() {
+            syncInterval = setInterval(() => {
+                const config = localStorage.getItem('checklist_widget_config');
+                if (config) {
+                    const { gistId } = JSON.parse(config);
+                    if (gistId) {
+                        loadFromGist(gistId);
+                    }
+                }
+            }, SYNC_INTERVAL);
+        }
+        
+        function forceSync() {
+            const config = localStorage.getItem('checklist_widget_config');
+            if (config) {
+                const { gistId } = JSON.parse(config);
+                if (gistId) {
+                    loadFromGist(gistId);
+                } else {
+                    alert('No gist ID configured. Please set up in Admin Mode.');
+                }
+            } else {
+                alert('No configuration found. Please set up in Admin Mode.');
+            }
+        }
+        
+        function loadSample() {
+            document.getElementById('checklist-title').value = 'Elementary Progress Tracker';
+            document.getElementById('checklist-data').value = `Chapter 1: Reading Skills
+- Letter Recognition A-M
+- Letter Recognition N-Z
+- Phonics Short Vowels
+- Simple Word Reading
+- Reading Comprehension
+
+Chapter 2: Math Basics
+- Numbers 1-20
+- Counting Forward
+- Counting Backward  
+- Simple Addition
+- Simple Subtraction
+
+Chapter 3: Science Discovery
+- Living vs Non-Living
+- Animal Habitats
+- Weather Patterns
+- Plant Life Cycle
+- Seasons`;
+            
+            showAdminStatus('📋 Sample content loaded! Click "Save to Cloud" to publish.', 'success');
+        }
+        
+        async function testConnection() {
+            const token = document.getElementById('github-token').value.trim();
+            
+            if (!token) {
+                showAdminStatus('❌ Please enter your GitHub token first!', 'error');
+                return;
+            }
+            
+            setSyncIndicator('syncing');
+            showAdminStatus('🔗 Testing connection...', 'info');
+            
+            try {
+                const response = await fetch('https://api.github.com/user', {
+                    headers: {
+                        'Authorization': `token ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    const user = await response.json();
+                    setSyncIndicator('');
+                    showAdminStatus(`✅ Connection successful! Logged in as: ${user.login}`, 'success');
+                } else {
+                    throw new Error('Invalid token or network error');
+                }
+            } catch (error) {
+                setSyncIndicator('error');
+                showAdminStatus(`❌ Connection failed: ${error.message}`, 'error');
+            }
+        }
+        
+        function clearData() {
+            if (confirm('Are you sure you want to clear all data?')) {
+                localStorage.removeItem('checklist_widget_config');
+                document.getElementById('github-token').value = '';
+                document.getElementById('gist-id').value = '';
+                document.getElementById('checklist-title').value = 'My Checklist';
+                document.getElementById('checklist-data').value = '';
+                
+                document.getElementById('checklist-content').innerHTML = `
+                    <div class="empty-state">
+                        <strong>🔧 Configure in Admin Mode</strong><br>
+                        Switch to Admin Mode above to set up your checklist data.
+                    </div>
+                `;
+                
+                showAdminStatus('🗑️ All data cleared!', 'success');
+            }
+        }
+        
+        function parseInput(input) {
+            const lines = input.split('\n').map(line => line.trim()).filter(line => line);
+            const data = [];
+            let currentTopic = '';
+            
+            for (let line of lines) {
+                if (line.includes('|')) {
+                    const [topic, item] = line.split('|').map(s => s.trim());
+                    data.push({ topic: topic, item: item });
+                } else if (line.includes(':') || line.match(/^(Chapter|Topic|Unit)/i)) {
+                    currentTopic = line;
+                } else if (line.startsWith('-') || line.startsWith('•')) {
+                    if (currentTopic) {
+                        data.push({ 
+                            topic: currentTopic, 
+                            item: line.replace(/^[-•]\s*/, '') 
+                        });
+                    }
+                } else if (currentTopic && line) {
+                    data.push({ topic: currentTopic, item: line });
+                }
+            }
+            
+            return data;
+        }
+        
+        function generateChecklist(title, topics) {
+            document.getElementById('widget-title').textContent = title;
+            currentData = parseInput(topics);
+            
+            if (currentData.length === 0) {
+                document.getElementById('checklist-content').innerHTML = `
+                    <div class="empty-state">
+                        <strong>No content available</strong><br>
+                        Please configure checklist data in Admin Mode.
+                    </div>
+                `;
+                return;
+            }
+            
+            // Group by topics
+            const grouped = {};
+            currentData.forEach((item, index) => {
+                if (!grouped[item.topic]) grouped[item.topic] = [];
+                grouped[item.topic].push({ ...item, id: index });
+            });
+            
+            let html = '';
+            Object.keys(grouped).forEach(topic => {
+                const items = grouped[topic];
+                html += `
+                    <div class="topic">
+                        <div class="topic-header" onclick="toggleTopic(this)">
+                            📚 ${topic} (${items.length} items)
+                        </div>
+                        <div class="topic-items">
+                `;
+                
+                items.forEach(item => {
+                    html += `
+                        <div class="item">
+                            <div class="item-name">${item.item}</div>
+                            <input type="date" data-id="${item.id}" data-type="date1" onchange="saveProgress()">
+                            <input type="date" data-id="${item.id}" data-type="date2" onchange="saveProgress()">
+                            <input type="date" data-id="${item.id}" data-type="date3" onchange="saveProgress()">
+                            <input type="checkbox" data-id="${item.id}" data-type="completed" onchange="saveProgress(); calculateProgress()">
+                            <input type="text" placeholder="Notes..." data-id="${item.id}" data-type="notes" onchange="saveProgress()">
+                        </div>
+                    `;
+                });
+                
+                html += `
+                        </div>
+                    </div>
+                `;
+            });
+            
+            document.getElementById('checklist-content').innerHTML = html;
+            loadSavedProgress();
+            calculateProgress();
+        }
+        
+        function toggleTopic(header) {
+            const items = header.nextElementSibling;
+            items.style.display = items.style.display === 'none' ? 'block' : 'none';
+        }
+        
+        function calculateProgress() {
+            const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+            const completed = document.querySelectorAll('input[type="checkbox"]:checked').length;
+            const total = checkboxes.length;
+            const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
+            
+            document.getElementById('progress-text').textContent = 
+                `Progress: ${percentage}% (${completed}/${total} completed)`;
+            document.getElementById('progress-fill').style.width = percentage + '%';
+            
+            if (percentage === 100 && total > 0) {
+                setTimeout(() => alert('🎉 Congratulations! All items completed!'), 100);
+            }
+        }
+        
+        function saveProgress() {
+            const data = {};
+            document.querySelectorAll('input[data-id]').forEach(input => {
+                const id = input.getAttribute('data-id');
+                const type = input.getAttribute('data-type');
+                
+                if (!data[id]) data[id] = {};
+                
+                if (type === 'completed') {
+                    data[id][type] = input.checked;
+                } else {
+                    data[id][type] = input.value;
+                }
+            });
+            
+            localStorage.setItem('checklist_progress_' + window.location.href, JSON.stringify(data));
+        }
+        
+        function loadSavedProgress() {
+            try {
+                const saved = localStorage.getItem('checklist_progress_' + window.location.href);
+                if (saved) {
+                    const data = JSON.parse(saved);
+                    
+                    Object.keys(data).forEach(id => {
+                        const itemData = data[id];
+                        Object.keys(itemData).forEach(type => {
+                            const input = document.querySelector(`input[data-id="${id}"][data-type="${type}"]`);
+                            if (input) {
+                                if (type === 'completed') {
+                                    input.checked = itemData[type];
+                                } else {
+                                    input.value = itemData[type];
+                                }
+                            }
+                        });
+                    });
+                    
+                    calculateProgress();
+                }
+            } catch (e) {
+                console.log('No saved progress found');
+            }
+        }
+        
+        function exportData() {
+            const config = localStorage.getItem('checklist_widget_config');
+            if (!config) {
+                alert('No checklist data to export!');
+                return;
+            }
+            
+            const data = {
+                date: new Date().toISOString(),
+                config: JSON.parse(config),
+                progress: {}
+            };
+            
+            // Remove sensitive token from export
+            delete data.config.token;
+            
+            // Collect progress data
+            document.querySelectorAll('input[data-id]').forEach(input => {
+                const id = input.getAttribute('data-id');
+                const type = input.getAttribute('data-type');
+                
+                if (!data.progress[id]) {
+                    data.progress[id] = { name: currentData[id]?.item || 'Unknown' };
+                }
+                
+                if (type === 'completed') {
+                    data.progress[id][type] = input.checked;
+                } else {
+                    data.progress[id][type] = input.value;
+                }
+            });
+            
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `checklist-export-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            
+            alert('✅ Checklist and progress exported!');
+        }
+        
+        function updateLastUpdated() {
+            if (lastSync) {
+                document.getElementById('last-updated').textContent = 
+                    'Last updated: ' + lastSync.toLocaleString();
+            }
+        }
+        
+        // Cleanup interval on page unload
+        window.addEventListener('beforeunload', () => {
+            if (syncInterval) {
+                clearInterval(syncInterval);
+            }
+        });
+    </script>
+</body>
+</html>
